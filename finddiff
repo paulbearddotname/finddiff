@@ -1,0 +1,140 @@
+#!/bin/bash
+
+# Copyright (c) 2025 Paul Beard. All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions
+# are met:
+# 1. Redistributions of source code must retain the above copyright
+#    notice, this list of conditions and the following disclaimer.
+# 2. Redistributions in binary form must reproduce the above copyright
+#    notice, this list of conditions and the following disclaimer in the
+#    documentation and/or other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+# ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+# ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+# FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+# DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+# OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+# HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+# LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+# OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+# SUCH DAMAGE.
+
+usage ()
+{
+    echo "finddiff version 1.0.0
+Copyright (c) 2025 Paul Beard.
+Website: paulbeard.name
+
+Usage: $0 [-h] DIR_A DIR_B
+
+Options:
+ -h   show this help
+ DIR_A directory A
+ DIR_B directory B" >&2
+}
+
+while getopts h OPT
+do
+    case "${OPT?}" in
+        *)
+            usage
+            [[ "${OPT?}" == h ]]
+            exit
+            ;;
+    esac
+done
+
+if [[ $# -ne 2 ]]
+then
+    usage
+    exit 1
+fi
+
+DIR_A=$1
+DIR_B=$2
+if [[ ! "${DIR_A?}" || ! "${DIR_B?}" ]]
+then
+    usage
+    exit 1
+fi
+
+if [[ ! -e "${DIR_A:?}" ]]
+then
+    echo 'DIR_A not found' >&2
+    exit 1
+fi
+
+if [[ ! -e "${DIR_B:?}" ]]
+then
+    echo 'DIR_B not found' >&2
+    exit 1
+fi
+
+if perl -MFile::Find -e '' 2>/dev/null # Check for perl and the File::Find perl module
+then
+    findw ()
+    {
+        # Fast find
+        perl -MFile::Find -e 'use warnings "File::Find";foreach(@ARGV){File::Find::find({wanted=>sub{(($dev,$ino,$mode,$nlink,$uid,$gid,$rdev,$size,$atime,$mtime)=lstat($_))&&(-f _||-d _||-l _)&&printf"%s\t%s\t%s\t%s\t%s\t%04o\t%s\n",-f _?"-":-d _?"d":"l",$mtime,$size,$gid,$uid,$mode&07777,$_;},no_chdir=>1},$_);}' -- "$@"
+    }
+elif find . -quit -printf '' 2>/dev/null # GNU find
+then
+    findw ()
+    {
+        find -- "$@" \( -type d -o -type f -o -type l \) -printf '%.1M\t%Ts\t%s\t%G\t%U\t%.4m\t%p\n'
+    }
+elif gfind . -quit -printf '' 2>/dev/null # GNU find
+then
+    findw ()
+    {
+        gfind -- "$@" \( -type d -o -type f -o -type l \) -printf '%.1M\t%Ts\t%s\t%G\t%U\t%.4m\t%p\n'
+    }
+else # BSD stat
+    findw ()
+    {
+        # Slow find
+        find -- "$@" \( -type d -o -type f -o -type l \) -exec stat -f '%.1Sp%t%m%t%z%t%g%t%u%t%Mp%.3Lp%t%N' {} +
+    }
+fi
+
+TYPE_C=1 MTIME_C=2 SIZE_C=3 GID_C=4 UID_C=5 MOD_C=6 SRC_C=7
+
+findw "${DIR_B:?}/" |
+awk -F '\t' -v 'OFS=\t' -v "P=${DIR_B:?}" -v "C=${SRC_C:?}" 'BEGIN{L=length(P)}{$C=substr($C,L+1);gsub(/\/\/+/,"/",$C);print}' |
+sort -t $'\t' -k "${SRC_C:?},${SRC_C:?}" |
+
+# Full outer join on path
+{
+    findw "${DIR_A:?}/" |
+    awk -F '\t' -v 'OFS=\t' -v "P=${DIR_A:?}" -v "C=${SRC_C:?}" 'BEGIN{L=length(P)}{$C=substr($C,L+1);gsub(/\/\/+/,"/",$C);print}' |
+    sort -t $'\t' -k "${SRC_C:?},${SRC_C:?}" |
+    join -t $'\t' -1 "${SRC_C:?}" -2 "${SRC_C:?}" -o "1.${TYPE_C:?},1.${MTIME_C:?},1.${SIZE_C:?},1.${GID_C:?},1.${UID_C:?},1.${MOD_C:?},2.${TYPE_C:?},2.${MTIME_C:?},2.${SIZE_C:?},2.${GID_C:?},2.${UID_C:?},2.${MOD_C:?},1.${SRC_C:?},2.${SRC_C:?}" -a 1 -a 2 -e NO_SUCH_FILE_OR_DIRECTORY -- /dev/fd/4 -
+} 4<&0 |
+
+while IFS=$'\t' read -r B_TYPE B_MTIME B_SIZE B_GID B_UID B_MOD A_TYPE A_MTIME A_SIZE A_GID A_UID A_MOD B A
+do
+    case "${B_TYPE:?}" in
+        -)
+            if [[ "${B_TYPE:?}" == "${A_TYPE:?}" && "${B_MTIME:?}" == "${A_MTIME:?}" && "${B_SIZE:?}" == "${A_SIZE:?}" && "${B_GID:?}" == "${A_GID:?}" && "${B_UID:?}" == "${A_UID:?}" && "${B_MOD:?}" == "${A_MOD:?}" ]] #file unmodified
+            then
+                continue
+            fi
+
+            if [[ "${A_TYPE:?}" == - ]]
+            then
+                echo -$'\t'"${A_MOD:?}"$'\t'"${A_UID:?}"$'\t'"${A_GID:?}"$'\t'"${A_MTIME:?}"$'\t'"${A_SIZE:?}"$'\t'"${A:?}" >&2
+            fi
+            echo +$'\t'"${B_MOD:?}"$'\t'"${B_UID:?}"$'\t'"${B_GID:?}"$'\t'"${B_MTIME:?}"$'\t'"${B_SIZE:?}"$'\t'"${B:?}" >&2
+            ;;
+        *)
+            if [[ "${A_TYPE:?}" == - ]]
+            then
+                echo -$'\t'"${A_MOD:?}"$'\t'"${A_UID:?}"$'\t'"${A_GID:?}"$'\t'"${A_MTIME:?}"$'\t'"${A_SIZE:?}"$'\t'"${A:?}" >&2
+            fi
+            ;;
+    esac
+done
