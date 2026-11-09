@@ -1,6 +1,6 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
-# Copyright (c) 2025 Paul Beard. All rights reserved.
+# Copyright (c) 2026 Paul Beard. All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
 # modification, are permitted provided that the following conditions
@@ -23,11 +23,16 @@
 # OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 # SUCH DAMAGE.
 
+# Fail a pipeline if any stage fails, not just the last one
+set -o pipefail
+
 usage ()
 {
-    echo "finddiff version 1.0.0
+    echo "finddiff version 1.0.1
 Copyright (c) 2025 Paul Beard.
 Website: paulbeard.name
+
+Compare two directory trees and print the records that differ.
 
 Usage: $0 [-h] DIR_A DIR_B
 
@@ -47,6 +52,7 @@ do
             ;;
     esac
 done
+shift $((OPTIND-1))
 
 if [[ $# -ne 2 ]]
 then
@@ -62,6 +68,18 @@ then
     exit 1
 fi
 
+if [[ "${DIR_A:?}" == -* ]]
+then
+    echo 'DIR_A starts with -' >&2
+    exit 1
+fi
+
+if [[ "${DIR_B:?}" == -* ]]
+then
+    echo 'DIR_B starts with -' >&2
+    exit 1
+fi
+
 if [[ ! -e "${DIR_A:?}" ]]
 then
     echo 'DIR_A not found' >&2
@@ -74,11 +92,10 @@ then
     exit 1
 fi
 
-if perl -MFile::Find -e '' 2>/dev/null # Check for perl and the File::Find perl module
+if perl -MFile::Find -e '' 2>/dev/null # Fast find with perl
 then
     findw ()
     {
-        # Fast find
         perl -MFile::Find -e 'use warnings "File::Find";foreach(@ARGV){File::Find::find({wanted=>sub{(($dev,$ino,$mode,$nlink,$uid,$gid,$rdev,$size,$atime,$mtime)=lstat($_))&&(-f _||-d _||-l _)&&printf"%s\t%s\t%s\t%s\t%s\t%04o\t%s\n",-f _?"-":-d _?"d":"l",$mtime,$size,$gid,$uid,$mode&07777,$_;},no_chdir=>1},$_);}' -- "$@"
     }
 elif find . -quit -printf '' 2>/dev/null # GNU find
@@ -93,10 +110,9 @@ then
     {
         gfind -- "$@" \( -type d -o -type f -o -type l \) -printf '%.1M\t%Ts\t%s\t%G\t%U\t%.4m\t%p\n'
     }
-else # BSD stat
+else # Slow find, BSD stat
     findw ()
     {
-        # Slow find
         find -- "$@" \( -type d -o -type f -o -type l \) -exec stat -f '%.1Sp%t%m%t%z%t%g%t%u%t%Mp%.3Lp%t%N' {} +
     }
 fi
@@ -104,36 +120,45 @@ fi
 TYPE_C=1 MTIME_C=2 SIZE_C=3 GID_C=4 UID_C=5 MOD_C=6 SRC_C=7
 
 findw "${DIR_B:?}/" |
+
+# /dir/path -> /path
 awk -F '\t' -v 'OFS=\t' -v "P=${DIR_B:?}" -v "C=${SRC_C:?}" 'BEGIN{L=length(P)}{$C=substr($C,L+1);gsub(/\/\/+/,"/",$C);print}' |
+
 sort -t $'\t' -k "${SRC_C:?},${SRC_C:?}" |
 
 # Full outer join on path
 {
     findw "${DIR_A:?}/" |
+
+    # /dir/path -> /path
     awk -F '\t' -v 'OFS=\t' -v "P=${DIR_A:?}" -v "C=${SRC_C:?}" 'BEGIN{L=length(P)}{$C=substr($C,L+1);gsub(/\/\/+/,"/",$C);print}' |
+
     sort -t $'\t' -k "${SRC_C:?},${SRC_C:?}" |
-    join -t $'\t' -1 "${SRC_C:?}" -2 "${SRC_C:?}" -o "1.${TYPE_C:?},1.${MTIME_C:?},1.${SIZE_C:?},1.${GID_C:?},1.${UID_C:?},1.${MOD_C:?},2.${TYPE_C:?},2.${MTIME_C:?},2.${SIZE_C:?},2.${GID_C:?},2.${UID_C:?},2.${MOD_C:?},1.${SRC_C:?},2.${SRC_C:?}" -a 1 -a 2 -e NO_SUCH_FILE_OR_DIRECTORY -- /dev/fd/4 -
+
+    join -t $'\t' -1 "${SRC_C:?}" -2 "${SRC_C:?}" \
+         -o "1.${TYPE_C:?},1.${MTIME_C:?},1.${SIZE_C:?},1.${GID_C:?},1.${UID_C:?},1.${MOD_C:?},2.${TYPE_C:?},2.${MTIME_C:?},2.${SIZE_C:?},2.${GID_C:?},2.${UID_C:?},2.${MOD_C:?},1.${SRC_C:?},2.${SRC_C:?}" \
+         -a 1 -a 2 -e NO_SUCH_FILE_OR_DIRECTORY -- /dev/fd/4 -
 } 4<&0 |
 
-while IFS=$'\t' read -r B_TYPE B_MTIME B_SIZE B_GID B_UID B_MOD A_TYPE A_MTIME A_SIZE A_GID A_UID A_MOD B A
+while IFS=$'\t' read -r B_TYPE B_MTIME B_SIZE B_GID B_UID B_MOD A_TYPE A_MTIME A_SIZE A_GID A_UID A_MOD B_SRC A_SRC
 do
     case "${B_TYPE:?}" in
         -)
-            if [[ "${B_TYPE:?}" == "${A_TYPE:?}" && "${B_MTIME:?}" == "${A_MTIME:?}" && "${B_SIZE:?}" == "${A_SIZE:?}" && "${B_GID:?}" == "${A_GID:?}" && "${B_UID:?}" == "${A_UID:?}" && "${B_MOD:?}" == "${A_MOD:?}" ]] #file unmodified
+            if [[ "${B_TYPE:?}" == "${A_TYPE:?}" && "${B_MTIME:?}" == "${A_MTIME:?}" && "${B_SIZE:?}" == "${A_SIZE:?}" && "${B_GID:?}" == "${A_GID:?}" && "${B_UID:?}" == "${A_UID:?}" && "${B_MOD:?}" == "${A_MOD:?}" ]] # File unmodified
             then
                 continue
             fi
 
             if [[ "${A_TYPE:?}" == - ]]
             then
-                echo -$'\t'"${A_MOD:?}"$'\t'"${A_UID:?}"$'\t'"${A_GID:?}"$'\t'"${A_MTIME:?}"$'\t'"${A_SIZE:?}"$'\t'"${A:?}" >&2
+                echo -$'\t'"${A_MOD:?}"$'\t'"${A_UID:?}"$'\t'"${A_GID:?}"$'\t'"${A_MTIME:?}"$'\t'"${A_SIZE:?}"$'\t'"${A_SRC:?}"
             fi
-            echo +$'\t'"${B_MOD:?}"$'\t'"${B_UID:?}"$'\t'"${B_GID:?}"$'\t'"${B_MTIME:?}"$'\t'"${B_SIZE:?}"$'\t'"${B:?}" >&2
+            echo +$'\t'"${B_MOD:?}"$'\t'"${B_UID:?}"$'\t'"${B_GID:?}"$'\t'"${B_MTIME:?}"$'\t'"${B_SIZE:?}"$'\t'"${B_SRC:?}"
             ;;
         *)
             if [[ "${A_TYPE:?}" == - ]]
             then
-                echo -$'\t'"${A_MOD:?}"$'\t'"${A_UID:?}"$'\t'"${A_GID:?}"$'\t'"${A_MTIME:?}"$'\t'"${A_SIZE:?}"$'\t'"${A:?}" >&2
+                echo -$'\t'"${A_MOD:?}"$'\t'"${A_UID:?}"$'\t'"${A_GID:?}"$'\t'"${A_MTIME:?}"$'\t'"${A_SIZE:?}"$'\t'"${A_SRC:?}"
             fi
             ;;
     esac
