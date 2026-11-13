@@ -28,23 +28,32 @@ set -o pipefail
 
 usage ()
 {
-    echo "finddiff version 1.0.1
-Copyright (c) 2025 Paul Beard.
+    local SCRIPT_NAME
+
+    SCRIPT_NAME=$(basename -- "$0")
+
+    echo "finddiff version 1.1.0
+Copyright (c) 2026 Paul Beard.
 Website: paulbeard.name
 
 Compare two directory trees and print the records that differ.
 
-Usage: $0 [-h] DIR_A DIR_B
+Usage: ${SCRIPT_NAME:?} [-h] [-c] DIR_A DIR_B
 
 Options:
- -h   show this help
+ -h    show this help
+ -c    align the output in columns
  DIR_A directory A
  DIR_B directory B" >&2
 }
 
-while getopts h OPT
+declare -i COLUMN=1 #false
+while getopts hc OPT
 do
     case "${OPT?}" in
+        c)
+            COLUMN=0 #true
+            ;;
         *)
             usage
             [[ "${OPT?}" == h ]]
@@ -70,25 +79,23 @@ fi
 
 if [[ "${DIR_A:?}" == -* ]]
 then
-    echo 'DIR_A starts with -' >&2
-    exit 1
+    DIR_A=./${DIR_A:?}
 fi
 
 if [[ "${DIR_B:?}" == -* ]]
 then
-    echo 'DIR_B starts with -' >&2
+    DIR_B=./${DIR_B:?}
+fi
+
+if [[ ! -d "${DIR_A:?}" ]]
+then
+    echo 'DIR_A is not a directory' >&2
     exit 1
 fi
 
-if [[ ! -e "${DIR_A:?}" ]]
+if [[ ! -d "${DIR_B:?}" ]]
 then
-    echo 'DIR_A not found' >&2
-    exit 1
-fi
-
-if [[ ! -e "${DIR_B:?}" ]]
-then
-    echo 'DIR_B not found' >&2
+    echo 'DIR_B is not a directory' >&2
     exit 1
 fi
 
@@ -117,7 +124,7 @@ else # Slow find, BSD stat
     }
 fi
 
-TYPE_C=1 MTIME_C=2 SIZE_C=3 GID_C=4 UID_C=5 MOD_C=6 SRC_C=7
+declare -i TYPE_C=1 MTIME_C=2 SIZE_C=3 GID_C=4 UID_C=5 MOD_C=6 SRC_C=7
 
 findw "${DIR_B:?}/" |
 
@@ -137,9 +144,10 @@ sort -t $'\t' -k "${SRC_C:?},${SRC_C:?}" |
 
     join -t $'\t' -1 "${SRC_C:?}" -2 "${SRC_C:?}" \
          -o "1.${TYPE_C:?},1.${MTIME_C:?},1.${SIZE_C:?},1.${GID_C:?},1.${UID_C:?},1.${MOD_C:?},2.${TYPE_C:?},2.${MTIME_C:?},2.${SIZE_C:?},2.${GID_C:?},2.${UID_C:?},2.${MOD_C:?},1.${SRC_C:?},2.${SRC_C:?}" \
-         -a 1 -a 2 -e NO_SUCH_FILE_OR_DIRECTORY -- /dev/fd/4 -
+         -a 1 -a 2 -e NO_SUCH_FILE_OR_DIRECTORY /dev/fd/4 -
 } 4<&0 |
 
+# B and A type, mtime, size, gid, uid, mode, then B and A path -> -/+, mode, uid, gid, mtime, size, path
 while IFS=$'\t' read -r B_TYPE B_MTIME B_SIZE B_GID B_UID B_MOD A_TYPE A_MTIME A_SIZE A_GID A_UID A_MOD B_SRC A_SRC
 do
     case "${B_TYPE:?}" in
@@ -162,4 +170,11 @@ do
             fi
             ;;
     esac
-done
+done |
+
+if [[ "${COLUMN:?}" -eq 0 ]]
+then
+    column -s $'\t' -t
+else
+    cat
+fi

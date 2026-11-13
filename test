@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+
+# Exit on the first failing command
+set -e
+
+not ()
+{
+    ! "$@"
+}
+
+cd -- "$(dirname -- "$0")"
+
+if [[ "${IN_CONTAINER:-1}" -ne 0 ]] # Not running in a container
+then
+    ./lint
+else
+    apt-get update >/dev/null
+    DEBIAN_FRONTEND=noninteractive apt-get install -y bsdextrautils >/dev/null # column
+fi
+
+T=$(mktemp -d -- "${TMPDIR:-/tmp}/$(basename -- "$0").XXXXXX")
+
+_trap ()
+{
+    rm -rf -- "${T:?}"
+}
+trap _trap EXIT
+
+trap 'echo "Error on line $LINENO." >&2' ERR
+
+FINDDIFF=${PWD:?}/finddiff
+
+echo 'Testing with -h, an unknown option, the wrong number of arguments, an empty argument, a missing directory, and a file' >&2
+
+mkdir -- "${T:?}/a" "${T:?}/b"
+echo '' >"${T:?}/file"
+
+./finddiff -h 2>/dev/null
+not ./finddiff -x "${T:?}/a" "${T:?}/b"
+not ./finddiff '' "${T:?}/b"
+not ./finddiff "${T:?}/a" ''
+not ./finddiff
+not ./finddiff "${T:?}/a"
+not ./finddiff "${T:?}/a" "${T:?}/b" "${T:?}/c"
+not ./finddiff "${T:?}/a" "${T:?}/missing"
+not ./finddiff "${T:?}/missing" "${T:?}/b"
+not ./finddiff "${T:?}/a" "${T:?}/file"
+not ./finddiff "${T:?}/file" "${T:?}/b"
+
+rm -- "${T:?}/file"
+
+echo >&2
+echo 'Testing with identical trees, including various file names' >&2
+
+CRAZY_FILENAME='~`!@#$%^&*()-_=+[{]}'\\'|;:'"'"'",<.>? '
+echo 'same'      >"${T:?}/a/same"
+echo ''          >"${T:?}/a/${CRAZY_FILENAME:?}"
+echo ''          >"${T:?}/a/-hyphen"
+echo ''          >"${T:?}/a/       "
+mkdir --          "${T:?}/a/dir"
+rm -rf --         "${T:?}/b"
+cp -pR --         "${T:?}/a" \
+                  "${T:?}/b"
+
+OUT=$(./finddiff "${T:?}/a" "${T:?}/b")
+[[ ! "${OUT?}" ]]
+
+echo >&2
+echo 'Testing with a changed, an added, and a removed file' >&2
+
+echo 'removed'      >"${T:?}/a/removed"
+echo 'changed'      >"${T:?}/a/dir/changed"
+echo 'changed'      >"${T:?}/b/dir/changed"
+touch -t 202001010000 -- "${T:?}/b/dir/changed"
+echo 'added'        >"${T:?}/b/added"
+
+OUT=$(./finddiff "${T:?}/a" "${T:?}/b")
+echo "${OUT?}" >&2
+
+[[ $(grep -c '' <<<"${OUT?}") -eq 4 ]]
+grep -q -- $'^-\t.*\t8\t/dir/changed$' <<<"${OUT?}"
+grep -q -- $'^+\t.*\t1577[0-9]*\t8\t/dir/changed$' <<<"${OUT?}"
+grep -q -- $'^+\t.*\t6\t/added$' <<<"${OUT?}"
+grep -q -- $'^-\t.*\t/removed$' <<<"${OUT?}"
+not grep -q -- $'^+\t.*\t/removed$' <<<"${OUT?}"
+
+echo >&2
+echo 'Testing with directories that start with -' >&2
+
+mv -- "${T:?}/a" "${T:?}/-a"
+mv -- "${T:?}/b" "${T:?}/-b"
+
+OUT_HYPHEN=$(cd -- "${T:?}" && "${FINDDIFF:?}" -- -a -b)
+[[ "${OUT_HYPHEN?}" == "${OUT?}" ]]
+
+mv -- "${T:?}/-a" "${T:?}/a"
+mv -- "${T:?}/-b" "${T:?}/b"
+
+echo >&2
+echo 'Testing with -c' >&2
+
+OUT_COLUMN=$(./finddiff -c "${T:?}/a" "${T:?}/b")
+echo "${OUT_COLUMN?}" >&2
+
+[[ "${OUT_COLUMN?}" != *$'\t'* ]]
+[[ $(grep -c '' <<<"${OUT_COLUMN?}") -eq 4 ]]
+
+echo >&2
+echo 'Testing without perl' >&2
+
+# Exported so that finddiff calls it in place of perl.
+# shellcheck disable=SC2329
+perl () { ! :; } #disable perl
+export -f perl
+
+OUT_FIND=$(./finddiff "${T:?}/a" "${T:?}/b")
+[[ "${OUT_FIND?}" == "${OUT?}" ]]
+
+echo >&2
+echo 'Testing without perl, and without GNU find' >&2
+
+# Exported so that finddiff calls it in place of gfind.
+# shellcheck disable=SC2329
+gfind () { ! :; } #disable gfind
+export -f gfind
+
+OUT_STAT=$(./finddiff "${T:?}/a" "${T:?}/b")
+[[ "${OUT_STAT?}" == "${OUT?}" ]]
+
+unset -f perl gfind
+
+trap - ERR
+
+echo >&2
+echo "All tests passed." >&2
+
+CONTAINER=()
+if [[ "${IN_CONTAINER:-1}" -ne 0 ]] # Not running in a container
+then
+    if container system status >/dev/null 2>&1 # macOS container
+    then
+        CONTAINER=(container)
+    elif podman info >/dev/null 2>&1 # Podman
+    then
+        CONTAINER=(podman)
+    elif docker info >/dev/null 2>&1 # Docker
+    then
+        CONTAINER=(docker)
+    fi
+fi
+
+if [[ ${#CONTAINER[@]} -gt 0 ]]
+then
+    echo >&2
+    echo "Re-running in Debian container." >&2
+    "${CONTAINER[@]}" run --rm -e IN_CONTAINER=0 -v "${PWD:?}":/wd -w /wd docker.io/library/debian ./"$(basename -- "$0")" # Run in a container
+fi
