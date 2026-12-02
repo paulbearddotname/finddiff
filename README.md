@@ -2,23 +2,57 @@
 
 `finddiff` compares two directory trees and prints the records that differ.
 
+Each record is a line of tab-separated fields: `-` for directory A or `+` for directory B, then the mode, user, group, modification time, size and path.
+A file in both trees that differs is printed twice, once with `-` and once with `+`.
+
+## Website
+
+https://paulbeard.name
+
+## Requirements
+
+- bash 3.2 or later
+- Optionally, `perl` or GNU `find` (`gfind`), for faster file listing
+- Optionally, `column`, for `-c`
+
 ## Install
 
-    sudo install finddiff /usr/local/bin/
+```bash
+sudo install finddiff /usr/local/bin/
+```
 
 ## Help
 
-    $ finddiff -h
-    finddiff version 1.1.0
-    Copyright (c) 2026 Paul Beard.
-    Website: paulbeard.name
+```text
+$ finddiff -h
+finddiff version 1.1.0
+Copyright (c) 2026 Paul Beard.
+Website: paulbeard.name
 
-    Compare two directory trees and print the records that differ.
+finddiff compares two directory trees and prints the records that differ.
 
-    Usage: finddiff [-h] [-c] DIR_A DIR_B
+Usage: finddiff [-h] [-c] DIR_A DIR_B
 
-    Options:
-     -h    show this help
-     -c    align the output in columns
-     DIR_A directory A
-     DIR_B directory B
+Options:
+ -h    show this help
+ -c    align the output in columns
+ DIR_A directory A
+ DIR_B directory B
+```
+
+## Limitations
+
+- Only regular files are printed. Changes to directories and symbolic links are not.
+- File names that contain a tab or a newline are not supported.
+
+## Test
+
+```bash
+./test
+```
+
+The tests run `./lint` and then the tests on this machine, and again in a Debian container when Podman, Docker or the macOS `container` tool is running.
+
+## Licence
+
+BSD 2-Clause licence. See [LICENSE](LICENSE).

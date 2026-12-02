@@ -36,7 +36,7 @@ usage ()
 Copyright (c) 2026 Paul Beard.
 Website: paulbeard.name
 
-Compare two directory trees and print the records that differ.
+finddiff compares two directory trees and prints the records that differ.
 
 Usage: ${SCRIPT_NAME:?} [-h] [-c] DIR_A DIR_B
 
