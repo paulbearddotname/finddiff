@@ -17,9 +17,15 @@ https://paulbeard.name
 
 ## Install
 
+Install the tool, and its man page:
+
 ```bash
 sudo install finddiff /usr/local/bin/
+sudo install -d /usr/local/share/man/man1/
+sudo install -m 644 finddiff.1 /usr/local/share/man/man1/
 ```
+
+Then `man finddiff` shows the manual.
 
 ## Help
 

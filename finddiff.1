@@ -1,0 +1,41 @@
+.TH FINDDIFF 1 2026-12-02 "finddiff 1.1.0" "User Commands"
+.SH NAME
+finddiff \- compare two directory trees and print the records that differ
+.SH SYNOPSIS
+.B finddiff
+.RB [ \-h ]
+.RB [ \-c ]
+.I DIR_A DIR_B
+.SH DESCRIPTION
+\fBfinddiff\fR compares two directory trees and prints the records that differ.
+.PP
+Each record is a line of tab\-separated fields: \fB\-\fR for \fIDIR_A\fR or
+\fB+\fR for \fIDIR_B\fR, then the mode, user, group, modification time, size and
+path.
+A file in both trees that differs is printed twice, once with \fB\-\fR and once
+with \fB+\fR.
+.SH OPTIONS
+.TP
+.B \-h
+Show this help.
+.TP
+.B \-c
+Align the output in columns.
+.TP
+.I DIR_A
+Directory A.
+.TP
+.I DIR_B
+Directory B.
+.SH BUGS
+Only regular files are printed.
+Changes to directories and symbolic links are not.
+.PP
+File names that contain a tab or a newline are not supported.
+.SH AUTHOR
+Paul Beard.
+.UR https://paulbeard.name
+.UE
+.SH COPYRIGHT
+Copyright (c) 2026 Paul Beard.
+BSD 2\-Clause licence.
