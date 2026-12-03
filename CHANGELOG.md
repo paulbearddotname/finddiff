@@ -6,6 +6,7 @@ All notable changes to finddiff are listed here, newest first.
 
 ### Added
 
+- `make install` installs the tool and its man page, and `make uninstall` removes them. Set `PREFIX` to install somewhere other than `/usr/local`.
 - A `finddiff.1` man page.
 
 ### Changed
