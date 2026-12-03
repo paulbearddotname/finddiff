@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Exit on the first failing command
+# Exit on the first failing command. bash 3.2 ignores a failing [[ ]], so each check ends with || exit.
 set -e
 
 not ()
@@ -63,7 +63,7 @@ cp -pR --         "${T:?}/a" \
                   "${T:?}/b"
 
 OUT=$(./finddiff "${T:?}/a" "${T:?}/b")
-[[ ! "${OUT?}" ]]
+[[ ! "${OUT?}" ]] || exit
 
 echo >&2
 echo 'Testing with a changed, an added, and a removed file' >&2
@@ -77,7 +77,7 @@ echo 'added'        >"${T:?}/b/added"
 OUT=$(./finddiff "${T:?}/a" "${T:?}/b")
 echo "${OUT?}" >&2
 
-[[ $(grep -c '' <<<"${OUT?}") -eq 4 ]]
+[[ $(grep -c '' <<<"${OUT?}") -eq 4 ]] || exit
 grep -q -- $'^-\t.*\t8\t/dir/changed$' <<<"${OUT?}"
 grep -q -- $'^+\t.*\t1577[0-9]*\t8\t/dir/changed$' <<<"${OUT?}"
 grep -q -- $'^+\t.*\t6\t/added$' <<<"${OUT?}"
@@ -91,7 +91,7 @@ mv -- "${T:?}/a" "${T:?}/-a"
 mv -- "${T:?}/b" "${T:?}/-b"
 
 OUT_HYPHEN=$(cd -- "${T:?}" && "${FINDDIFF:?}" -- -a -b)
-[[ "${OUT_HYPHEN?}" == "${OUT?}" ]]
+[[ "${OUT_HYPHEN?}" == "${OUT?}" ]] || exit
 
 mv -- "${T:?}/-a" "${T:?}/a"
 mv -- "${T:?}/-b" "${T:?}/b"
@@ -102,8 +102,8 @@ echo 'Testing with -c' >&2
 OUT_COLUMN=$(./finddiff -c "${T:?}/a" "${T:?}/b")
 echo "${OUT_COLUMN?}" >&2
 
-[[ "${OUT_COLUMN?}" != *$'\t'* ]]
-[[ $(grep -c '' <<<"${OUT_COLUMN?}") -eq 4 ]]
+[[ "${OUT_COLUMN?}" != *$'\t'* ]] || exit
+[[ $(grep -c '' <<<"${OUT_COLUMN?}") -eq 4 ]] || exit
 
 echo >&2
 echo 'Testing without perl' >&2
@@ -114,7 +114,7 @@ perl () { ! :; } #disable perl
 export -f perl
 
 OUT_FIND=$(./finddiff "${T:?}/a" "${T:?}/b")
-[[ "${OUT_FIND?}" == "${OUT?}" ]]
+[[ "${OUT_FIND?}" == "${OUT?}" ]] || exit
 
 echo >&2
 echo 'Testing without perl, and without GNU find' >&2
@@ -125,7 +125,7 @@ gfind () { ! :; } #disable gfind
 export -f gfind
 
 OUT_STAT=$(./finddiff "${T:?}/a" "${T:?}/b")
-[[ "${OUT_STAT?}" == "${OUT?}" ]]
+[[ "${OUT_STAT?}" == "${OUT?}" ]] || exit
 
 unset -f perl gfind
 
