@@ -51,6 +51,10 @@ Options:
 - Only regular files are printed. Changes to directories and symbolic links are not.
 - File names that contain a tab or a newline are not supported.
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
 ## Test
 
 ```bash
