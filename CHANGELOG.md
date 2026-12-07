@@ -4,6 +4,17 @@ All notable changes to finddiff are listed here, newest first.
 
 ## Unreleased
 
+## 1.3.0 - 2026-12-07
+
+### Changed
+
+- File listing works with BusyBox `find` and `stat`, and with GNU `stat` without GNU `find`, so `finddiff` runs on Alpine without the `findutils` package.
+- `-c` without a working `column` stops at once with `column not found`. It used to compare the trees first, then fail with `column: command not found`.
+
+### Fixed
+
+- Without a supported `find` or `stat`, `finddiff` stops with `No supported find or stat found`. It used to try BSD `stat` anyway, and fail with its errors.
+
 ## 1.2.0 - 2026-12-07
 
 ### Added

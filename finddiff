@@ -32,7 +32,7 @@ usage ()
 
     SCRIPT_NAME=$(basename -- "$0")
 
-    echo "finddiff version 1.2.0
+    echo "finddiff version 1.3.0
 Copyright (c) 2026 Paul Beard.
 Website: paulbeard.name
 
@@ -99,29 +99,48 @@ then
     exit 1
 fi
 
+if [[ "${COLUMN:?}" -eq 0 ]] && ! column -s $'\t' -t </dev/null >/dev/null 2>&1 # column, for -c
+then
+    echo 'column not found' >&2
+    exit 1
+fi
+
 if perl -MFile::Find -e '' 2>/dev/null # Fast find with perl
 then
     findw ()
     {
         perl -MFile::Find -e 'use warnings "File::Find";foreach(@ARGV){File::Find::find({wanted=>sub{(($dev,$ino,$mode,$nlink,$uid,$gid,$rdev,$size,$atime,$mtime)=lstat($_))&&(-f _||-d _||-l _)&&printf"%s\t%s\t%s\t%s\t%s\t%04o\t%s\n",-f _?"-":-d _?"d":"l",$mtime,$size,$gid,$uid,$mode&07777,$_;},no_chdir=>1},$_);}' -- "$@"
     }
-elif find . -quit -printf '' 2>/dev/null # GNU find
+elif [[ "$(find / -maxdepth 0 -printf '%.1M %Ts %.4m' 2>/dev/null)" =~ ^d\ [0-9]+\ [0-7]{4}$ ]] # GNU find
 then
     findw ()
     {
         find -- "$@" \( -type d -o -type f -o -type l \) -printf '%.1M\t%Ts\t%s\t%G\t%U\t%.4m\t%p\n'
     }
-elif gfind . -quit -printf '' 2>/dev/null # GNU find
+elif [[ "$(gfind / -maxdepth 0 -printf '%.1M %Ts %.4m' 2>/dev/null)" =~ ^d\ [0-9]+\ [0-7]{4}$ ]] # GNU find
 then
     findw ()
     {
         gfind -- "$@" \( -type d -o -type f -o -type l \) -printf '%.1M\t%Ts\t%s\t%G\t%U\t%.4m\t%p\n'
     }
-else # Slow find, BSD stat
+elif [[ "$(stat -c '%A %Y %a' / 2>/dev/null)" =~ ^d[-rwxsStT]{9}\ [0-9]+\ [0-7]+$ ]] # Slow find, GNU or BusyBox stat
+then
+    findw ()
+    {
+        find -- "$@" \( -type d -o -type f -o -type l \) -exec stat -c "%A"$'\t'"%Y"$'\t'"%s"$'\t'"%g"$'\t'"%u"$'\t'"%a"$'\t'"%n" {} + |
+
+        # -rwxr-xr-x -> -, and 755 -> 0755, to match the other branches
+        awk -F '\t' -v 'OFS=\t' '{$1=substr($1,1,1);$6=substr("000" $6,length($6));print}'
+    }
+elif [[ "$(stat -f '%.1Sp %m %Mp%.3Lp' / 2>/dev/null)" =~ ^d\ [0-9]+\ [0-7]{4}$ ]] # Slow find, BSD stat
+then
     findw ()
     {
         find -- "$@" \( -type d -o -type f -o -type l \) -exec stat -f '%.1Sp%t%m%t%z%t%g%t%u%t%Mp%.3Lp%t%N' {} +
     }
+else
+    echo 'No supported find or stat found' >&2
+    exit 1
 fi
 
 declare -i TYPE_C=1 MTIME_C=2 SIZE_C=3 GID_C=4 UID_C=5 MOD_C=6 SRC_C=7

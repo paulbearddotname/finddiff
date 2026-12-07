@@ -13,9 +13,6 @@ cd -- "$(dirname -- "$0")"
 if [[ "${IN_CONTAINER:-1}" -ne 0 ]] # Not running in a container
 then
     ./lint
-else
-    apt-get update >/dev/null
-    DEBIAN_FRONTEND=noninteractive apt-get install -y bsdextrautils >/dev/null # column
 fi
 
 T=$(mktemp -d -- "${TMPDIR:-/tmp}/$(basename -- "$0").XXXXXX")
@@ -27,6 +24,49 @@ _trap ()
 trap _trap EXIT
 
 trap 'echo "Error on line $LINENO." >&2' ERR
+
+# Turn commands off with stubs in a directory for PATH. NAME fails, and NAME:OPTION[:OPTION]... fails only when given one of the options, and runs the real command otherwise
+off ()
+{
+    local SPEC NAME OPTIONS REAL
+
+    rm -rf -- "${T:?}/off"
+    mkdir -- "${T:?}/off"
+    for SPEC in "$@"
+    do
+        NAME=${SPEC%%:*}
+        OPTIONS=${SPEC#"${NAME:?}"}
+        OPTIONS=${OPTIONS#:}
+        if [[ "${OPTIONS?}" ]]
+        then
+            REAL=$(command -v -- "${NAME:?}")
+            cat >"${T:?}/off/${NAME:?}" <<EOD
+#!/bin/sh
+for A
+do
+    case "\$A" in
+        ${OPTIONS//:/|})
+            exit 1
+            ;;
+    esac
+done
+exec '${REAL:?}' "\$@"
+EOD
+        else
+            cat >"${T:?}/off/${NAME:?}" <<'EOD'
+#!/bin/sh
+exit 1
+EOD
+        fi
+        chmod -- 755 "${T:?}/off/${NAME:?}"
+    done
+}
+
+# Run a command with the commands turned off by off
+without ()
+{
+    env PATH="${T:?}/off:${PATH:?}" "$@"
+}
 
 FINDDIFF=${PWD:?}/finddiff
 
@@ -106,28 +146,45 @@ echo "${OUT_COLUMN?}" >&2
 [[ $(grep -c '' <<<"${OUT_COLUMN?}") -eq 4 ]] || exit
 
 echo >&2
+echo 'Testing without column' >&2
+
+off column
+
+if OUT_NO_COLUMN=$(without ./finddiff -c "${T:?}/a" "${T:?}/b" 2>&1)
+then
+    exit 1
+fi
+[[ "${OUT_NO_COLUMN?}" == 'column not found' ]] || exit
+
+OUT_NO_COLUMN=$(without ./finddiff "${T:?}/a" "${T:?}/b")
+[[ "${OUT_NO_COLUMN?}" == "${OUT?}" ]] || exit
+
+echo >&2
 echo 'Testing without perl' >&2
 
-# Exported so that finddiff calls it in place of perl.
-# shellcheck disable=SC2329
-perl () { ! :; } #disable perl
-export -f perl
+off perl
 
-OUT_FIND=$(./finddiff "${T:?}/a" "${T:?}/b")
+OUT_FIND=$(without ./finddiff "${T:?}/a" "${T:?}/b")
 [[ "${OUT_FIND?}" == "${OUT?}" ]] || exit
 
 echo >&2
 echo 'Testing without perl, and without GNU find' >&2
 
-# Exported so that finddiff calls it in place of gfind.
-# shellcheck disable=SC2329
-gfind () { ! :; } #disable gfind
-export -f gfind
+off perl gfind find:-printf
 
-OUT_STAT=$(./finddiff "${T:?}/a" "${T:?}/b")
+OUT_STAT=$(without ./finddiff "${T:?}/a" "${T:?}/b")
 [[ "${OUT_STAT?}" == "${OUT?}" ]] || exit
 
-unset -f perl gfind
+echo >&2
+echo 'Testing without perl, GNU find, and stat' >&2
+
+off perl gfind find:-printf stat
+
+if OUT_NONE=$(without ./finddiff "${T:?}/a" "${T:?}/b" 2>&1)
+then
+    exit 1
+fi
+[[ "${OUT_NONE?}" == 'No supported find or stat found' ]] || exit
 
 trap - ERR
 
@@ -149,9 +206,35 @@ then
     fi
 fi
 
+FAILED=()
+
+run-in-container ()
+{
+    local IMAGE SETUP
+
+    IMAGE=$1
+    SETUP=$2
+
+    echo >&2
+    echo "Re-running in ${IMAGE:?}." >&2
+    if ! "${CONTAINER[@]}" run --rm -e IN_CONTAINER=0 -v "${PWD:?}":/wd -w /wd "${IMAGE:?}" sh -c "${SETUP:?} && ./$(basename -- "$0")" # Run in a container
+    then
+        FAILED+=("${IMAGE:?}")
+    fi
+}
+
 if [[ ${#CONTAINER[@]} -gt 0 ]]
 then
+    run-in-container docker.io/library/debian   'apt-get update -qq && apt-get install -y -qq bsdextrautils perl'
+    run-in-container docker.io/library/ubuntu   'apt-get update -qq && apt-get install -y -qq bsdextrautils perl'
+    run-in-container docker.io/library/fedora   'dnf install -y -q util-linux perl-File-Find'
+    run-in-container docker.io/library/bash:3.2 'apk add -q coreutils findutils util-linux perl' # Alpine
+    run-in-container docker.io/library/bash:3.2 'apk add -q coreutils util-linux && mkdir /tmp/bb && /bin/busybox --install -s /tmp/bb && ln -s /usr/local/bin/bash /usr/bin/join /usr/bin/column /tmp/bb/ && export PATH=/tmp/bb' # Alpine, with only BusyBox's own commands, apart from bash, join and column
+fi
+
+if [[ ${#FAILED[@]} -gt 0 ]]
+then
     echo >&2
-    echo "Re-running in Debian container." >&2
-    "${CONTAINER[@]}" run --rm -e IN_CONTAINER=0 -v "${PWD:?}":/wd -w /wd docker.io/library/debian ./"$(basename -- "$0")" # Run in a container
+    echo "Failed in: ${FAILED[*]}" >&2
+    exit 1
 fi
