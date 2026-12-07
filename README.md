@@ -5,6 +5,8 @@
 Each record is a line of tab-separated fields: `-` for directory A or `+` for directory B, then the mode, user, group, modification time, size and path.
 A file in both trees that differs is printed twice, once with `-` and once with `+`.
 
+![finddiff: compare two directory trees, and print one record for each file that differs](finddiff.svg)
+
 ## Website
 
 https://paulbeard.name

@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+    <title>finddiff: compare two directory trees, and print one record for each file that differs</title>
+
+    <rect width="1200" height="630" fill="#fbf8f6"/>
+
+    <text x="80" y="104" font-size="64" font-weight="bold" fill="#9a0606">finddiff</text>
+    <text x="82" y="146" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="24" fill="#555555">Compare two directory trees, and print the files that differ.</text>
+
+    <!-- Directory trees. -->
+    <g font-size="17">
+        <g>
+            <path d="M80 196 V190 a8 8 0 0 1 8 -8 H170 a8 8 0 0 1 8 8 V196 Z" fill="#e4ddd8"/>
+            <rect x="80" y="194" width="240" height="226" rx="10" fill="#ffffff" stroke="#e4ddd8" stroke-width="2"/>
+            <text x="104" y="232" font-weight="bold" fill="#222222">old/</text>
+            <text x="296" y="232" font-size="14" fill="#9a9590" text-anchor="end">DIR_A</text>
+            <line x1="96" y1="250" x2="304" y2="250" stroke="#eee8e4" stroke-width="2"/>
+            <text x="104" y="286" font-weight="bold" fill="#9a0606">notes.txt</text>
+            <text x="104" y="324" fill="#333333">photo.jpg</text>
+            <text x="104" y="362" font-weight="bold" fill="#9a0606">run.sh</text>
+            <text x="104" y="400" font-weight="bold" fill="#9a0606">todo.md</text>
+        </g>
+
+        <g>
+            <path d="M350 196 V190 a8 8 0 0 1 8 -8 H440 a8 8 0 0 1 8 8 V196 Z" fill="#e4ddd8"/>
+            <rect x="350" y="194" width="240" height="226" rx="10" fill="#ffffff" stroke="#e4ddd8" stroke-width="2"/>
+            <text x="374" y="232" font-weight="bold" fill="#222222">new/</text>
+            <text x="566" y="232" font-size="14" fill="#9a9590" text-anchor="end">DIR_B</text>
+            <line x1="366" y1="250" x2="574" y2="250" stroke="#eee8e4" stroke-width="2"/>
+            <text x="374" y="286" font-weight="bold" fill="#4a8a5a">notes.txt</text>
+            <text x="374" y="324" fill="#333333">photo.jpg</text>
+            <text x="374" y="362" font-weight="bold" fill="#4a8a5a">plan.md</text>
+            <text x="374" y="400" font-weight="bold" fill="#4a8a5a">run.sh</text>
+        </g>
+    </g>
+
+    <path d="M606 290 L626 307 L606 324" fill="none" stroke="#9a0606" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Output. -->
+    <g font-size="16" xml:space="preserve">
+        <rect x="642" y="182" width="478" height="238" rx="10" fill="#2a2522"/>
+        <text x="666" y="222" fill="#f4efea"><tspan fill="#9a9590">$</tspan> finddiff -c old new</text>
+        <text x="666" y="258" fill="#e98b7f">-  0644  501  20  1764924000  1204  notes.txt</text>
+        <text x="666" y="286" fill="#8cc68c">+  0644  501  20  <tspan font-weight="bold" fill="#ffffff">1765010400</tspan>  <tspan font-weight="bold" fill="#ffffff">1388</tspan>  notes.txt</text>
+        <text x="666" y="314" fill="#8cc68c">+  0644  501  20  1765010400   512  plan.md</text>
+        <text x="666" y="342" fill="#e98b7f">-  0644  501  20  1764924000   220  run.sh</text>
+        <text x="666" y="370" fill="#8cc68c">+  <tspan font-weight="bold" fill="#ffffff">0755</tspan>  501  20  1764924000   220  run.sh</text>
+        <text x="666" y="398" fill="#e98b7f">-  0644  501  20  1764924000   880  todo.md</text>
+    </g>
+
+    <!-- Stages: records stream from one to the next. -->
+    <g font-size="18" fill="#ffffff" text-anchor="middle">
+        <rect x="80" y="476" width="150" height="52" rx="8" fill="#3b6ea8"/>
+        <rect x="258" y="476" width="150" height="52" rx="8" fill="#4a8a5a"/>
+        <rect x="436" y="476" width="150" height="52" rx="8" fill="#c08a2b"/>
+        <rect x="614" y="476" width="150" height="52" rx="8" fill="#d0603a"/>
+        <rect x="792" y="476" width="150" height="52" rx="8" fill="#7a5aa6"/>
+        <rect x="970" y="476" width="150" height="52" rx="8" fill="#b0508a"/>
+        <text x="155" y="508">list</text>
+        <text x="333" y="508">normalise</text>
+        <text x="511" y="508">sort</text>
+        <text x="689" y="508">join</text>
+        <text x="867" y="508">compare</text>
+        <text x="1045" y="508">format</text>
+    </g>
+
+    <g fill="none" stroke="#9a9590" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M239 495 L248 502 L239 509"/>
+        <path d="M417 495 L426 502 L417 509"/>
+        <path d="M595 495 L604 502 L595 509"/>
+        <path d="M773 495 L782 502 L773 509"/>
+        <path d="M951 495 L960 502 L951 509"/>
+    </g>
+
+    <!-- Legend. -->
+    <g font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="18" fill="#555555">
+        <text x="80" y="580"><tspan font-weight="bold" fill="#222222">Stages</tspan>: records stream through, one per line, and contents are not compared</text>
+        <text x="80" y="608">Fields: sign, mode, owner, group, modification time, size and path</text>
+        <text x="830" y="608"><tspan font-weight="bold" fill="#d0603a">−</tspan> in A, or before</text>
+        <text x="990" y="608"><tspan font-weight="bold" fill="#4a8a5a">+</tspan> in B, or after</text>
+    </g>
+</svg>
