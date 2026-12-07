@@ -4,6 +4,8 @@ All notable changes to finddiff are listed here, newest first.
 
 ## Unreleased
 
+## 1.2.0 - 2026-12-07
+
 ### Added
 
 - `make install` installs the tool and its man page, and `make uninstall` removes them. Set `PREFIX` to install somewhere other than `/usr/local`.
